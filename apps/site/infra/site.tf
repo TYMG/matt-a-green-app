@@ -230,7 +230,7 @@ resource "aws_cloudfront_response_headers_policy" "security" {
 # Route 53 can't overwrite a record of another type: if www is a CNAME today, see README.md step 0.
 
 locals {
-  dns_hosts   = var.cutover ? [var.preview_hostname, local.apex, local.www] : [var.preview_hostname]
+  dns_hosts = var.cutover ? [var.preview_hostname, local.apex, local.www] : [var.preview_hostname]
   dns_records = {
     for pair in setproduct(local.dns_hosts, ["A", "AAAA"]) : "${pair[0]} ${pair[1]}" => {
       name = pair[0]
