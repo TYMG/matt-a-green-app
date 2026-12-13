@@ -4,6 +4,7 @@
 # step that changes anything, and stops at the first problem.
 #
 #   AWS_PROFILE=mattagreen ./scripts/cutover.sh
+#   ./scripts/cutover.sh verify     only step 3 (read-only checks of the live addresses)
 #
 #   0. Checks (read-only): tools, the new site is up, legacy distribution has only mattagreen.com,
 #      www is the expected CNAME, the site stack has no pending changes. Saves the www record.
@@ -38,6 +39,36 @@ stop() { bold "Stopped: $*"; exit 1; }
 ask() { local a; read -r -p "$1 [y/N] " a; case "$a" in y | Y | yes | YES) return 0 ;; *) return 1 ;; esac; }
 
 tf() { terraform -chdir="$INFRA" "$@"; }
+
+# Step 3 as a function, so "cutover.sh verify" can run it on its own.
+check() { # url, expected code, expected redirect prefix (optional)
+  local out
+  out="$(curl -s -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' "$1")"
+  case "$out" in
+    "$2 ${3:-}"*) echo "ok     $1 -> $out" ;;
+    *) echo "LATER? $1 -> '$out' (wanted $2 ${3:-})"; return 1 ;;
+  esac
+}
+verify() {
+  local i fails=1
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    fails=0
+    check "https://$DOMAIN/" 200 || fails=1
+    check "https://$DOMAIN/how-it-works" 200 || fails=1
+    check "http://$DOMAIN/" 301 "https://$DOMAIN/" || fails=1
+    check "https://$WWW/some/path?x=1" 301 "https://$DOMAIN/some/path?x=1" || fails=1
+    [ "$fails" = 0 ] && break
+    echo "(trying again in 30 seconds; $i/12)"
+    sleep 30
+  done
+  if [ "$fails" = 0 ]; then echo "All checks pass."; else echo "Some checks still fail after 6 minutes; often just DNS caching. Tell Claude 'read'."; return 1; fi
+}
+
+if [ "${1:-}" = verify ]; then
+  bold "Verify only (read-only)"
+  verify
+  exit $?
+fi
 
 # ---------------------------------------------------------------- 0. checks (read-only)
 bold "Step 0: checks (read-only)"
@@ -145,25 +176,7 @@ rm -f "$INFRA/cutover.tfplan"
 
 # ---------------------------------------------------------------- 3. verify
 bold "Step 3: verify (DNS caches can take a few minutes, especially for www)"
-check() { # url, expected code, expected redirect prefix (optional)
-  local out
-  out="$(curl -s -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' "$1")"
-  case "$out" in
-    "$2 $3"*) echo "ok     $1 -> $out" ;;
-    *) echo "LATER? $1 -> '$out' (wanted $2 $3)"; return 1 ;;
-  esac
-}
-fails=1
-for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-  fails=0
-  check "https://$DOMAIN/" 200 || fails=1
-  check "https://$DOMAIN/how-it-works" 200 || fails=1
-  check "https://$WWW/some/path?x=1" 301 "https://$DOMAIN/some/path?x=1" || fails=1
-  [ "$fails" = 0 ] && break
-  echo "(trying again in 30 seconds; $i/12)"
-  sleep 30
-done
-[ "$fails" = 0 ] && echo "All checks pass." || echo "Some checks still fail after 6 minutes; often just DNS caching. Tell Claude 'read'."
+verify
 
 # ---------------------------------------------------------------- 4. commit main.tf
 bold "Step 4: commit the cutover setting"
