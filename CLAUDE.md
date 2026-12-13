@@ -39,6 +39,9 @@ Planning: Notion page "QR Code Generator" (Personal Home / Pinball Projects).
    in `.deploy-logs/<name>.log`, every run in `.deploy-logs/history/`); `scripts/lib-log.sh` does it
    for new scripts. Any one-off command Claude gives Matt goes through
    `./scripts/run.sh <name> <command...>`. Scripts never print secrets, since output is logged.
+   `.deploy-logs/status.json` says what ran last and whether it is running, ok or failed; Claude
+   watches it (read-only, through the connected folder) while Matt runs something, and a macOS
+   notification pops up when a script finishes.
 
 ## Repo layout
 

@@ -19,6 +19,7 @@ LOGS="$ROOT/.deploy-logs"
 . "$ROOT/scripts/lib-log.sh"
 WHAT="${1:-all}"
 start_log "release-$WHAT"
+export IN_RELEASE=1
 
 run_step() { bash "$ROOT/scripts/deploy-step.sh" "$@"; }
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }

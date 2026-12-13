@@ -193,7 +193,10 @@ case "$STEP" in
   *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
 esac
 
+# shellcheck source=lib-log.sh
+. "$ROOT/scripts/lib-log.sh"
 mkdir -p "$LOGS"
+[ -n "${IN_RELEASE:-}" ] || write_status "$STEP" running null ".deploy-logs/$STEP.log"
 {
   echo "STEP $STEP started $(date '+%Y-%m-%d %H:%M:%S')"
   run
@@ -204,4 +207,9 @@ mkdir -p "$LOGS"
 code="${PIPESTATUS[0]}"
 # Keep every run, not just the latest.
 mkdir -p "$LOGS/history" && cp "$LOGS/$STEP.log" "$LOGS/history/$(date +%Y%m%d-%H%M%S)-$STEP.log"
+# When release.sh runs the steps, it reports status and notifies once, for the whole release.
+if [ -z "${IN_RELEASE:-}" ]; then
+  write_status "$STEP" "$([ "$code" = 0 ] && echo ok || echo failed)" "$code" ".deploy-logs/$STEP.log"
+  notify_done "$STEP" "$code"
+fi
 exit "$code"
