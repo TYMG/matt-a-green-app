@@ -42,7 +42,7 @@ variable "preview_hostname" {
 variable "cutover" {
   description = "true: this distribution also serves mattagreen.com and www, and their DNS points here. Follow README.md; never flip it on its own."
   type        = bool
-  default     = false
+  default     = true
 }
 
 locals {
