@@ -39,6 +39,9 @@ The live site at `mattagreen.com` is untouched by all of this.
 
 ## Cutover runbook
 
+**Run it with `AWS_PROFILE=mattagreen ./scripts/cutover.sh`**: the steps below as one logged script
+that asks before each change. The manual steps stay here as the reference and for the fallbacks.
+
 Starting point (from `docs/as-is.md`): the legacy distribution `E21HA8GFH1W3WG` has the alias
 **`mattagreen.com` only**, and its certificate expired in 2022, so `https://mattagreen.com` is
 already broken (certificate warning). `www.mattagreen.com` is a **CNAME** to the bucket's

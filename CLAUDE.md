@@ -39,9 +39,9 @@ Planning: Notion page "QR Code Generator" (Personal Home / Pinball Projects).
    in `.deploy-logs/<name>.log`, every run in `.deploy-logs/history/`); `scripts/lib-log.sh` does it
    for new scripts. Any one-off command Claude gives Matt goes through
    `./scripts/run.sh <name> <command...>`. Scripts never print secrets, since output is logged.
-   `.deploy-logs/status.json` says what ran last and whether it is running, ok or failed; Claude
-   watches it (read-only, through the connected folder) while Matt runs something, and a macOS
-   notification pops up when a script finishes.
+   `.deploy-logs/status.json` says what ran last and whether it is running, ok or failed, and a
+   macOS notification pops up when a script finishes. Claude does NOT watch runs (it costs Matt
+   context and tokens): give Matt the commands, then read the logs only when he says "read".
 
 ## Repo layout
 
@@ -54,7 +54,7 @@ apps/qr/api/           # admin API + QR generator (Python, segno)
 apps/qr/web/           # admin app served at qr.mattagreen.com/admin
 apps/qr/infra/         # CloudFront, Lambda, API Gateway, DynamoDB, S3, Cognito
 scripts/               # run.sh (log any command), inventory.sh, release.sh, deploy-step.sh, deploy-web.sh,
-                       # create-admin.sh, lib-log.sh (shared logging)
+                       # create-admin.sh, cutover.sh, lib-log.sh (shared logging)
 legacy/                # original Angular app (reference only)
 ```
 
