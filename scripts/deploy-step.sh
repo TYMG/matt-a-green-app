@@ -126,7 +126,9 @@ publish_site() {
   local infra="$ROOT/apps/site/infra" bucket dist_id dist="$ROOT/apps/site/web/dist"
   [ -f "$dist/index.html" ] || { echo "No build found. Run build-site first."; return 1; }
   init "$infra" || return 1
-  bucket="$(terraform -chdir="$infra" output -raw site_bucket)" || return 1
+  # SITE_BUCKET overrides the target (used once, to fill www.mattagreen.com before the stack switches to it).
+  bucket="${SITE_BUCKET:-$(terraform -chdir="$infra" output -raw site_bucket)}" || return 1
+  echo "Publishing to s3://$bucket"
   dist_id="$(terraform -chdir="$infra" output -raw distribution_id)" || return 1
   # Upload first, delete last, so a visitor mid-deploy never asks for a bundle that's gone:
   # 1. new hashed bundles (static/: Vite's hashed names, safe to cache forever), nothing deleted;

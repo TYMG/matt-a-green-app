@@ -23,6 +23,29 @@ the old certificate, CodePipeline/CodeBuild. Those go only after cutover, with a
 
 ---
 
+## The site bucket: `www.mattagreen.com`
+
+The site is hosted from Matt's own bucket `www.mattagreen.com` (from 2018), adopted into Terraform
+with an `import` block and protected with `prevent_destroy`. Terraform manages its settings
+(private, Origin Access Control only, SSE-S3, versioning, 30-day old-version expiry) but can never
+delete it. Don't switch the site to a new bucket.
+
+Moving in (done once, 2026-12-13): publish the build into it first, then switch the stack, so the
+live site never serves anything else:
+
+```bash
+SITE_BUCKET=www.mattagreen.com AWS_PROFILE=mattagreen bash scripts/deploy-step.sh publish-site
+AWS_PROFILE=mattagreen bash scripts/deploy-step.sh plan-site    # 1 import, settings created on it,
+                                                                # distribution updated in place,
+                                                                # 7 "removed" (forgotten, NOT destroyed), 0 destroy
+AWS_PROFILE=mattagreen bash scripts/deploy-step.sh apply-site
+AWS_PROFILE=mattagreen bash scripts/deploy-step.sh publish-site # now targets www.mattagreen.com by default
+AWS_PROFILE=mattagreen bash scripts/cutover.sh verify
+```
+
+The Terraform-made bucket `mattagreen-site-<account>` it replaces is deleted by
+`scripts/cleanup-legacy.sh` (with a yes).
+
 ## Side-by-side, before cutover
 
 1. `AWS_PROFILE=mattagreen terraform plan` here (cutover stays `false`). Expect: bucket and its

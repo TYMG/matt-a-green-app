@@ -12,6 +12,7 @@
 #   4. The expired 2020 certificate (after 3, since that distribution used it)
 #   5. S3 mattagreen.com (empty redirect bucket)
 #   6. S3 mattagreen-lambda (2 files from a 2019 experiment)
+#   7. S3 mattagreen-site-<account> (only after the site has moved into www.mattagreen.com)
 # KEPT: S3 www.mattagreen.com (Matt is reusing it).
 # Not touched: codepipeline-us-east-1-992938688978 (shared with other old pipelines), anything knckr,
 # washingtonmarklar, or other projects.
@@ -30,8 +31,10 @@ PIPELINE="MattAGreen-Pipeline"
 CODEBUILD="MattAGreen-CB"
 LEGACY_DIST="E21HA8GFH1W3WG"
 OLD_CERT_ID="cec9a2af-56ea-4991-afd2-b69c42da118c"
-# www.mattagreen.com is KEPT: Matt wants to reuse it (decision 2026-12-13). Never delete it here.
-BUCKETS=("mattagreen.com" "mattagreen-lambda")
+# www.mattagreen.com is KEPT: it hosts the site (decision 2026-12-13). Never delete it here.
+# mattagreen-site-<account>: the Terraform-made bucket the site used for a few hours on 2026-12-13,
+# released from Terraform when the site moved into www.mattagreen.com. Deleted only if the site
+# stack no longer points at it (checked below).
 
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 confirm() { # confirm <what>
@@ -40,6 +43,7 @@ confirm() { # confirm <what>
   [ "$a" = delete ]
 }
 ACCOUNT="$(aws sts get-caller-identity --query Account --output text)" || { echo "AWS login failed."; exit 1; }
+BUCKETS=("mattagreen.com" "mattagreen-lambda" "mattagreen-site-$ACCOUNT")
 echo "Account $ACCOUNT, profile $AWS_PROFILE"
 
 # Safety: make sure the live site no longer depends on any of this.
@@ -154,6 +158,10 @@ for b in "${BUCKETS[@]}"; do
   bold "$n. S3 bucket $b"
   n=$((n + 1))
   if ! aws s3api head-bucket --bucket "$b" 2> /dev/null; then echo "  already gone"; continue; fi
+  if [ "$b" = "mattagreen-site-$ACCOUNT" ]; then
+    current="$(terraform -chdir="$ROOT/apps/site/infra" output -raw site_bucket 2> /dev/null)"
+    if [ "$current" != "www.mattagreen.com" ]; then echo "  the site stack still serves from '${current:-unknown}'. Move the site to www.mattagreen.com first. Skipped."; continue; fi
+  fi
   count="$(aws s3api list-object-versions --bucket "$b" --query 'length(Versions || `[]`)' --output text 2> /dev/null)"
   echo "  object versions: ${count:-0}"
   if confirm "bucket $b and everything in it"; then

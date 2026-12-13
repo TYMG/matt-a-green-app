@@ -1,20 +1,65 @@
-# ---------- Private bucket for the built site (apps/site/web/dist) ----------
-# Nobody reads it directly: only this stack's CloudFront distribution, through Origin Access
-# Control. scripts/deploy-web.sh syncs the build here (output site_bucket).
+# ---------- The bucket that hosts the built site (apps/site/web/dist) ----------
+# Matt's own bucket from 2018, www.mattagreen.com (var.site_bucket_name), adopted into Terraform
+# with the import block below rather than a new bucket. Nobody reads it directly: only this
+# stack's CloudFront distribution, through Origin Access Control. scripts/deploy-step.sh
+# publish-site syncs the build here (output site_bucket).
+#
+# History: until 2026-12-13 the site briefly used a Terraform-made bucket
+# mattagreen-site-<account>. The removed blocks below let go of it without deleting it;
+# scripts/cleanup-legacy.sh empties and deletes it, with a yes.
 
-resource "aws_s3_bucket" "site" {
-  bucket = "${local.name}-${data.aws_caller_identity.current.account_id}"
+import {
+  to = aws_s3_bucket.www
+  id = var.site_bucket_name
 }
 
-resource "aws_s3_bucket_ownership_controls" "site" {
-  bucket = aws_s3_bucket.site.id
+resource "aws_s3_bucket" "www" {
+  bucket = var.site_bucket_name
+
+  # Matt's bucket: Terraform must never delete it, even on a destroy.
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+removed {
+  from = aws_s3_bucket.site
+  lifecycle { destroy = false }
+}
+removed {
+  from = aws_s3_bucket_ownership_controls.site
+  lifecycle { destroy = false }
+}
+removed {
+  from = aws_s3_bucket_public_access_block.site
+  lifecycle { destroy = false }
+}
+removed {
+  from = aws_s3_bucket_server_side_encryption_configuration.site
+  lifecycle { destroy = false }
+}
+removed {
+  from = aws_s3_bucket_versioning.site
+  lifecycle { destroy = false }
+}
+removed {
+  from = aws_s3_bucket_lifecycle_configuration.site
+  lifecycle { destroy = false }
+}
+removed {
+  from = aws_s3_bucket_policy.site
+  lifecycle { destroy = false }
+}
+
+resource "aws_s3_bucket_ownership_controls" "www" {
+  bucket = aws_s3_bucket.www.id
   rule {
     object_ownership = "BucketOwnerEnforced" # ACLs off
   }
 }
 
-resource "aws_s3_bucket_public_access_block" "site" {
-  bucket                  = aws_s3_bucket.site.id
+resource "aws_s3_bucket_public_access_block" "www" {
+  bucket                  = aws_s3_bucket.www.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -22,8 +67,8 @@ resource "aws_s3_bucket_public_access_block" "site" {
 }
 
 # SSE-S3 (not KMS): CloudFront's OAC reads it with no key policy to look after.
-resource "aws_s3_bucket_server_side_encryption_configuration" "site" {
-  bucket = aws_s3_bucket.site.id
+resource "aws_s3_bucket_server_side_encryption_configuration" "www" {
+  bucket = aws_s3_bucket.www.id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
@@ -32,15 +77,15 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "site" {
 }
 
 # Versioning lets a bad deploy be undone file by file. Old copies go after 30 days.
-resource "aws_s3_bucket_versioning" "site" {
-  bucket = aws_s3_bucket.site.id
+resource "aws_s3_bucket_versioning" "www" {
+  bucket = aws_s3_bucket.www.id
   versioning_configuration {
     status = "Enabled"
   }
 }
 
-resource "aws_s3_bucket_lifecycle_configuration" "site" {
-  bucket = aws_s3_bucket.site.id
+resource "aws_s3_bucket_lifecycle_configuration" "www" {
+  bucket = aws_s3_bucket.www.id
 
   rule {
     id     = "expire-old-versions"
@@ -54,7 +99,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "site" {
     }
   }
 
-  depends_on = [aws_s3_bucket_versioning.site]
+  depends_on = [aws_s3_bucket_versioning.www]
 }
 
 # ---------- CloudFront ----------
@@ -88,7 +133,7 @@ resource "aws_cloudfront_distribution" "site" {
 
   origin {
     origin_id                = "site"
-    domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
+    domain_name              = aws_s3_bucket.www.bucket_regional_domain_name
     origin_access_control_id = aws_cloudfront_origin_access_control.site.id
   }
 
@@ -140,7 +185,7 @@ data "aws_iam_policy_document" "site" {
   statement {
     sid       = "CloudFrontOnly"
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.site.arn}/*"]
+    resources = ["${aws_s3_bucket.www.arn}/*"]
     principals {
       type        = "Service"
       identifiers = ["cloudfront.amazonaws.com"]
@@ -153,11 +198,11 @@ data "aws_iam_policy_document" "site" {
   }
 }
 
-resource "aws_s3_bucket_policy" "site" {
-  bucket = aws_s3_bucket.site.id
+resource "aws_s3_bucket_policy" "www" {
+  bucket = aws_s3_bucket.www.id
   policy = data.aws_iam_policy_document.site.json
 
-  depends_on = [aws_s3_bucket_public_access_block.site]
+  depends_on = [aws_s3_bucket_public_access_block.www]
 }
 
 # ---------- Browser protections (security headers) ----------
@@ -255,7 +300,7 @@ resource "aws_route53_record" "site" {
 # ---------- Outputs (scripts/deploy-web.sh reads site_bucket and distribution_id) ----------
 
 output "site_bucket" {
-  value = aws_s3_bucket.site.bucket
+  value = aws_s3_bucket.www.bucket
 }
 
 output "distribution_id" {
