@@ -114,7 +114,8 @@ apply() {
 
 build_site() {
   cd "$ROOT/apps/site/web" || return 1
-  npm ci --no-audit --no-fund && npm test
+  # The browser the tests drive. Downloads once (~100 MB), then it's a quick no-op.
+  npm ci --no-audit --no-fund && npx playwright install chromium && npm test
 }
 
 build_qr() {
