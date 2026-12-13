@@ -1,1 +1,1 @@
-bucket = "knckr-terraform-state-<account-id>"
+bucket = "mattagreen-terraform-state"

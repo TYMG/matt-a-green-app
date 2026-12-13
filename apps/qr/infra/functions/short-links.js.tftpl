@@ -1,0 +1,44 @@
+// qr.mattagreen.com short links (default behavior), viewer request. Runs at the edge before the
+// redirect Lambda, so junk never costs a Lambda call:
+//   /              -> 302 https://mattagreen.com
+//   /robots.txt    -> "Disallow: /" (keeps crawlers from inflating scan counts)
+//   bad or reserved slug (incl. anything starting with 'admin') -> 302 https://mattagreen.com
+//   /<Slug>/       -> /<slug>, query string dropped, on to the redirect Lambda
+// The reserved list is filled in by Terraform from api/qrcore/reserved_slugs.json (one list for
+// the edge, the redirect and the admin API). The Lambda checks everything again.
+var HOME = '${home_url}';
+var RESERVED = ${reserved};
+var SLUG = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+
+function home() {
+  return {
+    statusCode: 302,
+    statusDescription: 'Found',
+    headers: { 'location': { value: HOME }, 'cache-control': { value: 'no-store' } }
+  };
+}
+
+function handler(event) {
+  var request = event.request;
+  var uri = request.uri;
+  if (uri === '/robots.txt') {
+    return {
+      statusCode: 200,
+      statusDescription: 'OK',
+      headers: { 'content-type': { value: 'text/plain; charset=utf-8' }, 'cache-control': { value: 'max-age=86400' } },
+      body: { encoding: 'text', data: 'User-agent: *\nDisallow: /\n' }
+    };
+  }
+  var slug = uri.substring(1);
+  if (slug.length > 0 && slug.charAt(slug.length - 1) === '/') {
+    slug = slug.substring(0, slug.length - 1);
+  }
+  slug = slug.toLowerCase();
+  if (!SLUG.test(slug) || slug.indexOf('--') !== -1 || slug.indexOf('admin') === 0 ||
+      RESERVED[slug] === true) {
+    return home();
+  }
+  request.uri = '/' + slug;
+  request.querystring = {};
+  return request;
+}

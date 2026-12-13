@@ -45,11 +45,12 @@ apps/qr/redirect/      # public slug -> destination redirect (Lambda)
 apps/qr/api/           # admin API + QR generator (Python, segno)
 apps/qr/web/           # admin app served at qr.mattagreen.com/admin
 apps/qr/infra/         # CloudFront, Lambda, API Gateway, DynamoDB, S3, Cognito
-scripts/               # inventory.sh, release.sh, deploy-web.sh, create-admin.sh
+scripts/               # inventory.sh, release.sh, deploy-step.sh, deploy-web.sh, create-admin.sh
 legacy/                # original Angular app (reference only)
 ```
 
 ## Terraform state
 
-S3 backend with S3-native locking (`use_lockfile = true`). Bucket name comes from
-`infra/backend.hcl` (copy `infra/backend.hcl.example`). Keys are prefixed `mattagreen/`.
+S3 backend with S3-native locking (`use_lockfile = true`) in the dedicated bucket
+`mattagreen-terraform-state` (made once by `infra/bootstrap/`; never the public site bucket).
+Bucket name comes from `infra/backend.hcl` (copy `infra/backend.hcl.example`). Keys are prefixed `mattagreen/`.

@@ -1,0 +1,11 @@
+{
+  "_comment": "Single source of truth for slugs nobody may create. Read by the admin API, the redirect Lambda (qrcore/validation.py) and the CloudFront edge function (infra/site.tf renders it into infra/functions/short-links.js.tftpl). Anything starting with '_', '.' or 'admin' is reserved as well (see validation.py). Add words, never remove one that might be in use.",
+  "reserved": [
+    "admin", "api", "login", "logout", "auth", "oauth", "callback", "signin", "signup", "register",
+    "account", "settings", "static", "assets", "public", "favicon.ico", "robots.txt", "sitemap.xml",
+    ".well-known", "health", "healthz", "status", "metrics", "www", "mail", "ftp", "root", "null",
+    "undefined", "index", "index.html", "home", "about", "help", "support", "docs", "cdn", "img",
+    "images", "css", "js", "fonts", "qr", "s", "go", "r", "u", "l", "test", "dev", "staging", "prod",
+    "apple-app-site-association", "security.txt", "ads.txt", "humans.txt", "mattagreen"
+  ]
+}

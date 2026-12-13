@@ -1,0 +1,2 @@
+# Packaged into the admin API Lambda by apps/qr/build.sh (boto3 comes with the Lambda runtime).
+segno==1.6.6

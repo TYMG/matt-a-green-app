@@ -27,6 +27,25 @@ run() { # run <file> <aws args...>   (saves output; keeps going on errors)
   fi
 }
 
+# Like run, but drops every key named OAuthToken (any case, at any depth) before anything is
+# written to disk. Needs python3; if it's missing the file is not written at all.
+SCRUB='import json,sys
+def s(o):
+    if isinstance(o, dict): return {k: s(v) for k, v in o.items() if k.lower() != "oauthtoken"}
+    if isinstance(o, list): return [s(v) for v in o]
+    return o
+json.dump(s(json.load(sys.stdin)), sys.stdout, indent=2)'
+run_scrubbed() { # run_scrubbed <file> <aws args...>
+  local f="$1"; shift
+  echo "-> $f (OAuthToken fields dropped)"
+  if ! aws "$@" --output json 2> "$f.err" | python3 -I -c "$SCRUB" > "$f.json" 2>> "$f.err"; then
+    rm -f "$f.json"
+    echo "   (failed: $(head -c 200 "$f.err"))"
+  else
+    rm -f "$f.err"
+  fi
+}
+
 echo "== Who am I (account id only; no keys are printed)"
 aws sts get-caller-identity --query '{Account:Account,Arn:Arn}' --output json | tee identity.json
 
@@ -70,12 +89,14 @@ done
 echo "== CodePipeline / CodeBuild (the old deploy setup)"
 run codepipelines codepipeline list-pipelines
 for p in $(aws codepipeline list-pipelines --query 'pipelines[].name' --output text 2>/dev/null); do
-  run "codepipeline-$p" codepipeline get-pipeline --name "$p"
+  run_scrubbed "codepipeline-$p" codepipeline get-pipeline --name "$p"
   run "codepipeline-$p-state" codepipeline get-pipeline-state --name "$p"
 done
 run codebuild-projects codebuild list-projects
 for p in $(aws codebuild list-projects --query 'projects[]' --output text 2>/dev/null); do
-  run "codebuild-$p" codebuild batch-get-projects --names "$p"
+  # Only what's needed to understand the old build; never environment variables (they can hold secrets).
+  run "codebuild-$p" codebuild batch-get-projects --names "$p" \
+    --query 'projects[].{name:name,sourceType:source.type,sourceLocation:source.location,serviceRole:serviceRole,image:environment.image}'
 done
 run codestar-connections codestar-connections list-connections
 

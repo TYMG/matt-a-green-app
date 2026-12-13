@@ -2,12 +2,13 @@
 # Runs one deploy step and saves everything it prints to .deploy-logs/<step>.log, so the
 # result can be reviewed (or pasted to Claude) before the next step.
 #
-#   check              tools, AWS login and the mattagreen.com zone. Changes nothing.
-#   fmt                terraform fmt + validate on every stack. Changes nothing in AWS.
-#   plan-<stack>       plan a stack: foundation, site or qr. Changes nothing.
+#   check              tools, AWS login, the mattagreen.com zone, Lambda concurrency. Changes nothing.
+#   fmt                terraform fmt -check (shows diffs) + validate on every stack. Changes
+#                      nothing: no files rewritten, nothing in AWS. Fix with terraform fmt -recursive.
+#   plan-<stack>       plan a stack: foundation, site or qr. Changes nothing. (qr needs build-qr first.)
 #   apply-<stack>      apply exactly the plan saved by plan-<stack>, nothing else.
 #   build-site         install, type-check, build and test the site.
-#   build-qr           install, test and build the QR service (Lambda zips + admin app).
+#   build-qr           test, then build the QR service (Lambda zips + admin app).
 #   publish-site       upload the built site to S3 and refresh CloudFront.
 #   publish-qr         upload the built admin app + its config.json and refresh CloudFront.
 #
@@ -46,12 +47,27 @@ check() {
   echo "== mattagreen.com hosted zone"
   aws route53 list-hosted-zones-by-name --dns-name mattagreen.com --query "HostedZones[?Name=='mattagreen.com.'].Id" --output text || return 1
   [ -f "$ROOT/infra/backend.hcl" ] && echo "infra/backend.hcl: present" || echo "infra/backend.hcl: MISSING (copy infra/backend.hcl.example)"
+  echo "== Lambda account concurrency (the qr stack reserves 20 + 5 = 25 by default)"
+  local limit
+  limit="$(aws lambda get-account-settings --query AccountLimit.ConcurrentExecutions --output text)" || return 1
+  echo "ConcurrentExecutions: $limit"
+  if [ "$limit" -lt 100 ] 2> /dev/null; then
+    echo "WARNING: account limit $limit is below 100. AWS keeps 100 unreserved, so the qr stack's reserved"
+    echo "         concurrency (redirect_max_concurrency + api_max_concurrency) will be refused. Ask AWS"
+    echo "         (Service Quotas, Lambda 'Concurrent executions') to raise it, or see apps/qr/README.md."
+  elif [ "$limit" -lt 125 ] 2> /dev/null; then
+    echo "WARNING: account limit $limit leaves less than 100 unreserved after reserving 25; the apply may be refused (AWS keeps 100 unreserved)."
+  fi
   [ "$missing" -eq 0 ] || { echo "Install the tools marked NOT INSTALLED, then run check again."; return 1; }
 }
 
 fmt() {
   local fails=0 s dir
-  terraform fmt -recursive "$ROOT/infra" "$ROOT/apps" || fails=1
+  echo "== terraform fmt -check (diffs only; nothing is rewritten)"
+  local d
+  for d in "$ROOT/infra" "$ROOT/apps"; do
+    terraform fmt -check -diff -recursive -no-color "$d" || { fails=1; echo "Not formatted (above). Fix with: terraform fmt -recursive \"$d\""; }
+  done
   for s in $STACKS; do
     dir="$(stack_dir "$s")"
     echo "== validate $s"
@@ -63,6 +79,12 @@ fmt() {
 plan() {
   local dir
   dir="$(stack_dir "$1")" || return 2
+  if [ "$1" = qr ]; then
+    local z
+    for z in redirect.zip api.zip; do
+      [ -f "$ROOT/apps/qr/dist/$z" ] || { echo "apps/qr/dist/$z is missing: run build-qr first (scripts/deploy-step.sh build-qr)."; return 1; }
+    done
+  fi
   init "$dir" || return 1
   terraform -chdir="$dir" plan -input=false -no-color -out=tfplan
 }
@@ -83,7 +105,7 @@ build_site() {
 }
 
 build_qr() {
-  bash "$ROOT/apps/qr/build.sh"
+  bash "$ROOT/apps/qr/build.sh" --test
 }
 
 publish_site() {
@@ -92,32 +114,49 @@ publish_site() {
   init "$infra" || return 1
   bucket="$(terraform -chdir="$infra" output -raw site_bucket)" || return 1
   dist_id="$(terraform -chdir="$infra" output -raw distribution_id)" || return 1
-  # static/ holds Vite's hashed bundles: safe to cache forever.
-  aws s3 sync "$dist/static" "s3://$bucket/static" --delete --cache-control "public,max-age=31536000,immutable" || return 1
-  # Everything else (index.html, favicon, /assets/* with unhashed names like the resume PDF and
-  # photos) keeps its old URL, so it must stay fresh: one hour for assets, always-check for the page.
-  aws s3 sync "$dist" "s3://$bucket" --delete --exclude "static/*" --exclude "index.html" --cache-control "public,max-age=3600" || return 1
+  # Upload first, delete last, so a visitor mid-deploy never asks for a bundle that's gone:
+  # 1. new hashed bundles (static/: Vite's hashed names, safe to cache forever), nothing deleted;
+  # 2. everything else except index.html (favicon, /assets/* with unhashed names like the resume
+  #    PDF and photos keep their URL, so one hour), nothing deleted;
+  # 3. index.html (always re-checked), which switches visitors to the new bundles;
+  # 4. the same two syncs with --delete to prune what the new build no longer has.
+  local static_args=(--cache-control "public,max-age=31536000,immutable")
+  local rest_args=(--exclude "static/*" --exclude "index.html" --cache-control "public,max-age=3600")
+  aws s3 sync "$dist/static" "s3://$bucket/static" "${static_args[@]}" || return 1
+  aws s3 sync "$dist" "s3://$bucket" "${rest_args[@]}" || return 1
   aws s3 cp "$dist/index.html" "s3://$bucket/index.html" --cache-control "no-cache" || return 1
+  aws s3 sync "$dist/static" "s3://$bucket/static" --delete "${static_args[@]}" || return 1
+  aws s3 sync "$dist" "s3://$bucket" --delete "${rest_args[@]}" || return 1
   aws cloudfront create-invalidation --distribution-id "$dist_id" --paths "/index.html" "/" "/assets/*" "/favicon.ico" > /dev/null || return 1
   echo "Published: $(terraform -chdir="$infra" output -raw site_url)"
 }
 
+QR_CFG=""
 publish_qr() {
-  local infra="$ROOT/apps/qr/infra" bucket dist_id dist="$ROOT/apps/qr/web/dist" cfg
+  local infra="$ROOT/apps/qr/infra" bucket dist_id pool_id client_id dist="$ROOT/apps/qr/web/dist"
   [ -f "$dist/index.html" ] || { echo "No admin build found. Run build-qr first."; return 1; }
   init "$infra" || return 1
   bucket="$(terraform -chdir="$infra" output -raw admin_bucket)" || return 1
   dist_id="$(terraform -chdir="$infra" output -raw distribution_id)" || return 1
-  # Runtime config for the admin app, from Terraform outputs (ids, not secrets).
-  cfg="$(mktemp)"
+  pool_id="$(terraform -chdir="$infra" output -raw user_pool_id)" || return 1
+  client_id="$(terraform -chdir="$infra" output -raw user_pool_client_id)" || return 1
+  # Runtime config for the admin app, from Terraform outputs (ids, not secrets). The temp file is
+  # removed however this step ends.
+  QR_CFG="$(mktemp)" || return 1
+  trap 'rm -f "$QR_CFG"' EXIT
   printf '{"region":"%s","userPoolId":"%s","userPoolClientId":"%s","apiBase":"/api"}\n' \
-    "$AWS_DEFAULT_REGION" \
-    "$(terraform -chdir="$infra" output -raw user_pool_id)" \
-    "$(terraform -chdir="$infra" output -raw user_pool_client_id)" > "$cfg" || return 1
-  aws s3 sync "$dist" "s3://$bucket/admin" --delete --exclude "index.html" --exclude "config.json" --cache-control "public,max-age=31536000,immutable" || return 1
+    "$AWS_DEFAULT_REGION" "$pool_id" "$client_id" > "$QR_CFG" || return 1
+  # Upload first, delete last (see publish_site): hashed files, then index.html + config.json,
+  # then a pruning sync. config.json and index.html are excluded from the syncs (uploaded on their
+  # own), and config.example.json (local dev template) is never uploaded.
+  local sync_args=(--exclude "index.html" --exclude "config.json" --exclude "config.example.json"
+    --cache-control "public,max-age=31536000,immutable")
+  aws s3 sync "$dist" "s3://$bucket/admin" "${sync_args[@]}" || return 1
+  aws s3 cp "$QR_CFG" "s3://$bucket/admin/config.json" --content-type application/json --cache-control "no-cache" || return 1
   aws s3 cp "$dist/index.html" "s3://$bucket/admin/index.html" --cache-control "no-cache" || return 1
-  aws s3 cp "$cfg" "s3://$bucket/admin/config.json" --content-type application/json --cache-control "no-cache" || return 1
-  rm -f "$cfg"
+  aws s3 sync "$dist" "s3://$bucket/admin" --delete "${sync_args[@]}" || return 1
+  aws s3 rm "s3://$bucket/admin/config.example.json" --only-show-errors || return 1  # in case an older publish uploaded it
+  rm -f "$QR_CFG"
   aws cloudfront create-invalidation --distribution-id "$dist_id" --paths "/admin" "/admin/" "/admin/index.html" "/admin/config.json" > /dev/null || return 1
   echo "Published: $(terraform -chdir="$infra" output -raw qr_url)/admin"
 }

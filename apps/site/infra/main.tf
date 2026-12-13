@@ -37,6 +37,8 @@ variable "preview_hostname" {
   default     = "new.mattagreen.com"
 }
 
+# Cutover step 2 (README.md) changes this default to true in the same change as its apply, right
+# after step 1 moves mattagreen.com to this distribution. Not before.
 variable "cutover" {
   description = "true: this distribution also serves mattagreen.com and www, and their DNS points here. Follow README.md; never flip it on its own."
   type        = bool
@@ -50,7 +52,7 @@ locals {
   site_host = var.cutover ? local.apex : var.preview_hostname
 
   # CloudFront refuses a name another distribution already has (CNAMEAlreadyExists). Until the
-  # legacy distribution lets go of mattagreen.com and www (README.md, step 3), only the preview
+  # legacy distribution lets go of mattagreen.com (README.md, cutover step 1), only the preview
   # name is ours.
   aliases = var.cutover ? [var.preview_hostname, local.apex, local.www] : [var.preview_hostname]
 }

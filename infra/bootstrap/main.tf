@@ -1,6 +1,6 @@
-# OPTIONAL. Only if Matt wants a state bucket of its own instead of reusing knckr's (see
-# infra/README.md). One-time setup: creates the S3 bucket that stores Terraform state for every
-# other stack. Uses local state (this stack only). Run once, then never again.
+# One-time setup: creates the private S3 bucket "mattagreen-terraform-state" that stores Terraform
+# state for every other stack (foundation, site, qr). This stack keeps its own tiny state in a local
+# file (git-ignored). Run once, then never again. See infra/README.md.
 
 terraform {
   required_version = ">= 1.10"
@@ -16,10 +16,8 @@ provider "aws" {
   }
 }
 
-data "aws_caller_identity" "current" {}
-
 resource "aws_s3_bucket" "state" {
-  bucket = "mattagreen-terraform-state-${data.aws_caller_identity.current.account_id}"
+  bucket = "mattagreen-terraform-state"
   lifecycle {
     prevent_destroy = true
   }

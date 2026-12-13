@@ -6,7 +6,7 @@ AWS provider 6.x. Nothing is applied without a plan and a yes (see `CLAUDE.md`).
 
 | Stack | Folder | State key | Makes |
 |---|---|---|---|
-| bootstrap (optional) | `infra/bootstrap/` | local file | A state bucket of its own (only if not reusing knckr's) |
+| bootstrap | `infra/bootstrap/` | local file | The state bucket `mattagreen-terraform-state` (run once, first) |
 | foundation | `infra/foundation/` | `mattagreen/foundation/terraform.tfstate` | Hosted zone lookup, ACM certificate for `mattagreen.com` + `*.mattagreen.com` |
 | site | `apps/site/infra/` | `mattagreen/site/terraform.tfstate` | Private S3 + CloudFront + DNS for the site; cutover runbook in its README |
 | qr | `apps/qr/infra/` | `mattagreen/qr/terraform.tfstate` | QR service at `qr.mattagreen.com` |
@@ -17,32 +17,23 @@ foundation's tags) rather than reading the foundation's state, so stacks stay lo
 
 ## State bucket
 
-**Default: reuse knckr's state bucket.** Same account, already versioned, encrypted and private,
-with S3-native locking. mattagreen's keys all start with `mattagreen/`, so they never collide with
-knckr's (`foundation/...`, `apps/...`).
+All state lives in a dedicated private bucket, **`mattagreen-terraform-state`** (versioned,
+encrypted, public access blocked, `prevent_destroy`), made once by `infra/bootstrap/`. It's kept
+separate from knckr's state bucket on purpose. The site bucket is never used for state: CloudFront
+serves it to the public.
 
-```bash
-cp infra/backend.hcl.example infra/backend.hcl
-# set bucket = "knckr-terraform-state-<account id>"
-#   (scripts/inventory.sh lists it in state-buckets.json, or:
-#    AWS_PROFILE=mattagreen aws s3api list-buckets --query "Buckets[?contains(Name,'terraform-state')].Name")
-```
-
-`infra/backend.hcl` is git-ignored. It holds only the bucket name; key, region and
-`use_lockfile = true` are in each stack's `backend "s3"` block.
-
-**Optional: a bucket of its own.** If Matt would rather keep mattagreen's state apart from knckr's,
-run the bootstrap stack once (it keeps its own tiny state in a local file, which is git-ignored;
-the bucket has `prevent_destroy`, so losing that file is harmless):
+One-time setup (the bootstrap stack keeps its own tiny state in a local, git-ignored file; the
+bucket has `prevent_destroy`, so losing that file is harmless):
 
 ```bash
 AWS_PROFILE=mattagreen terraform -chdir=infra/bootstrap init
 AWS_PROFILE=mattagreen terraform -chdir=infra/bootstrap plan      # one bucket + settings; yes, then:
 AWS_PROFILE=mattagreen terraform -chdir=infra/bootstrap apply
-printf 'bucket = "%s"\n' "$(AWS_PROFILE=mattagreen terraform -chdir=infra/bootstrap output -raw state_bucket)" > infra/backend.hcl
+cp infra/backend.hcl.example infra/backend.hcl                    # bucket = "mattagreen-terraform-state"
 ```
 
-That makes `mattagreen-terraform-state-<account id>`. Keys stay the same (`mattagreen/...`).
+`infra/backend.hcl` is git-ignored. It holds only the bucket name; key, region and
+`use_lockfile = true` are in each stack's `backend "s3"` block. All keys start with `mattagreen/`.
 
 ## Order
 
@@ -79,6 +70,12 @@ terraform -chdir=apps/qr/infra apply qr.tfplan                     # after a yes
 
 Or from inside a stack folder: `terraform init -backend-config=../backend.hcl` (foundation) or
 `terraform init -backend-config=../../../infra/backend.hcl` (site, qr).
+
+**Commit the lock files after the first init.** Each `init` writes `.terraform.lock.hcl` in the
+stack folder (bootstrap, foundation, site, qr) pinning the exact provider versions and checksums.
+Commit them (they are not secrets and are not in `.gitignore`), so every later plan on any machine
+uses the same providers. Upgrade on purpose with `terraform init -upgrade`, then commit the
+changed lock file.
 
 Switching state buckets later: change `infra/backend.hcl`, then `terraform init -migrate-state
 -backend-config=...` in each stack.

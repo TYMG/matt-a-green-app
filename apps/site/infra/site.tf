@@ -163,7 +163,7 @@ resource "aws_s3_bucket_policy" "site" {
 # ---------- Browser protections (security headers) ----------
 # Sent with every file. They tell the browser to:
 #   - only run the site's own scripts (no inline scripts, nothing from other sites). A Vite build
-#     loads its JavaScript from /assets/*.js, so 'self' is enough;
+#     loads its JavaScript from /static/ (hashed names), so 'self' is enough;
 #   - allow inline styles ('unsafe-inline' in style-src): Bootstrap and React set style=""
 #     attributes; styles can't run code;
 #   - allow Google Fonts (Roboto): index.html and the Bootswatch theme load its stylesheet from
