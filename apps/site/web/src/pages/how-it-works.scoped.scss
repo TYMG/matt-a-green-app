@@ -1,0 +1,6 @@
+// Emulated view encapsulation for how-it-works.component.scss (kept verbatim).
+@use "sass:meta";
+
+[data-nghost="how-it-works"] {
+  @include meta.load-css("how-it-works.component");
+}

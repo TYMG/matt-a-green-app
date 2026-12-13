@@ -1,0 +1,28 @@
+// Port of legacy/src/app/app.component.scss. Two Angular-only selectors are
+// translated to what Angular 11 actually emitted for them:
+//   :host                        -> the <mag-root> host element (see app.scoped.scss)
+//   .app__main-content ::ng-deep -> .app__main-content (Angular output:
+//                                   ".app__main-content[_ngcontent-xxx] {height:100%}")
+@import "main";
+
+#app_main {
+  background-color: black;
+}
+
+.app__main {
+  width: inherit;
+  height: inherit;
+  background-color: mediumaquamarine;
+  display: flex;
+  flex-direction: column;
+  &-navbar {
+    flex: 0 0 5%;
+  }
+
+  &-content {
+    flex: 1;
+  }
+}
+.app__main-content {
+  height: 100%;
+}

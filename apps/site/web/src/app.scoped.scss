@@ -1,0 +1,13 @@
+// Emulates Angular's emulated view encapsulation: the component's styles only
+// apply inside its host element, with one extra attribute of specificity
+// (like Angular's [_ngcontent-xxx]), so they still win over Bootstrap.
+@use "sass:meta";
+
+mag-root {
+  // was `:host { height: inherit; }`
+  height: inherit;
+}
+
+[data-nghost="app"] {
+  @include meta.load-css("app.component");
+}
