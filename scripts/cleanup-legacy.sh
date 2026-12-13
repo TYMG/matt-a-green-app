@@ -10,9 +10,9 @@
 #   2. CodeBuild MattAGreen-CB (+ its IAM role, log group)
 #   3. CloudFront E21HA8GFH1W3WG: disable, wait (~5-15 min), delete; then its origin access identity
 #   4. The expired 2020 certificate (after 3, since that distribution used it)
-#   5. S3 www.mattagreen.com (old site files, all versions; a copy is in inventory/*/live-site/)
-#   6. S3 mattagreen.com (empty redirect bucket)
-#   7. S3 mattagreen-lambda (2 files from a 2019 experiment)
+#   5. S3 mattagreen.com (empty redirect bucket)
+#   6. S3 mattagreen-lambda (2 files from a 2019 experiment)
+# KEPT: S3 www.mattagreen.com (Matt is reusing it).
 # Not touched: codepipeline-us-east-1-992938688978 (shared with other old pipelines), anything knckr,
 # washingtonmarklar, or other projects.
 #
@@ -30,7 +30,8 @@ PIPELINE="MattAGreen-Pipeline"
 CODEBUILD="MattAGreen-CB"
 LEGACY_DIST="E21HA8GFH1W3WG"
 OLD_CERT_ID="cec9a2af-56ea-4991-afd2-b69c42da118c"
-BUCKETS=("www.mattagreen.com" "mattagreen.com" "mattagreen-lambda")
+# www.mattagreen.com is KEPT: Matt wants to reuse it (decision 2026-12-13). Never delete it here.
+BUCKETS=("mattagreen.com" "mattagreen-lambda")
 
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 confirm() { # confirm <what>
@@ -155,7 +156,6 @@ for b in "${BUCKETS[@]}"; do
   if ! aws s3api head-bucket --bucket "$b" 2> /dev/null; then echo "  already gone"; continue; fi
   count="$(aws s3api list-object-versions --bucket "$b" --query 'length(Versions || `[]`)' --output text 2> /dev/null)"
   echo "  object versions: ${count:-0}"
-  [ "$b" = "www.mattagreen.com" ] && { ls -d "$ROOT"/inventory/*/live-site > /dev/null 2>&1 && echo "  backup copy: $(ls -d "$ROOT"/inventory/*/live-site | tail -1)" || echo "  WARNING: no local copy in inventory/*/live-site"; }
   if confirm "bucket $b and everything in it"; then
     empty_bucket "$b" && aws s3api delete-bucket --bucket "$b" && echo "  deleted bucket $b" || echo "  couldn't delete $b"
   else echo "  skipped"; fi
