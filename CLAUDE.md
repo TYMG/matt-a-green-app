@@ -15,7 +15,9 @@ and pinball, for networking), plus sub-projects that each live on their own subd
 A new sub-project goes in `apps/<name>/` with its own `web/`, `infra/` (own Terraform state) and
 lives on `<name>.mattagreen.com`.
 
-The original Angular app is kept in `legacy/` for reference until cutover, then removed.
+The original Angular app (2018–2021) was removed from `legacy/` after the cutover on 2026-12-13;
+it is in git history (`git show master:src/...` or any commit before the removal) and the live
+files it served are in `inventory/*/live-site/` on Matt's Mac.
 
 Planning: Notion page "QR Code Generator" (Personal Home / Pinball Projects).
 
@@ -30,8 +32,7 @@ Planning: Notion page "QR Code Generator" (Personal Home / Pinball Projects).
 5. **No secrets in the repo.** Never write AWS keys, passwords, MFA secrets or tokens into code,
    `.env` files, commits, or logs.
 6. **Ask before** creating, deleting, or changing anything outside the resources defined here. The
-   hand-built legacy resources (old `www.mattagreen.com` bucket, CodePipeline, CodeBuild) are only
-   removed after cutover, with a yes.
+   hand-built legacy resources are removed by `scripts/cleanup-legacy.sh`, one typed "delete" each.
 7. Deploys run from the terminal with the scripts in `scripts/`. No GitHub Actions for now.
 8. Small, reviewable changes; clear commit messages; no push to `master` without approval.
 9. **Everything Matt runs is logged to `.deploy-logs/`** (git-ignored) so Claude can read the result
@@ -54,8 +55,7 @@ apps/qr/api/           # admin API + QR generator (Python, segno)
 apps/qr/web/           # admin app served at qr.mattagreen.com/admin
 apps/qr/infra/         # CloudFront, Lambda, API Gateway, DynamoDB, S3, Cognito
 scripts/               # run.sh (log any command), inventory.sh, release.sh, deploy-step.sh, deploy-web.sh,
-                       # create-admin.sh, cutover.sh, lib-log.sh (shared logging)
-legacy/                # original Angular app (reference only)
+                       # create-admin.sh, cutover.sh, cleanup-legacy.sh, lib-log.sh (shared logging)
 ```
 
 ## Terraform state

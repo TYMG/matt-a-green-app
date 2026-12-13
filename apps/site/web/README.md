@@ -1,6 +1,7 @@
 # mattagreen.com — personal site (React)
 
-Lift-and-shift of the Angular 11 site in `/legacy` to Vite + React + TypeScript.
+Lift-and-shift of the Angular 11 site (formerly in `/legacy`, now only in git history: see
+`master`) to Vite + React + TypeScript.
 Same pages, text, images, styles and URLs: `/` and `/how-it-works`.
 
 ## Run
