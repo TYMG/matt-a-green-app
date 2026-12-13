@@ -13,6 +13,9 @@ export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
 export AWS_PAGER=""
 DOMAIN="mattagreen.com"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=lib-log.sh
+. "$ROOT/scripts/lib-log.sh"
+start_log inventory
 OUT="$ROOT/inventory/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 cd "$OUT"

@@ -18,6 +18,9 @@ export AWS_PROFILE="${AWS_PROFILE:-mattagreen}"
 export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
 export AWS_PAGER=""
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=lib-log.sh
+. "$ROOT/scripts/lib-log.sh"
+start_log create-admin
 INFRA="$ROOT/apps/qr/infra"
 
 EMAIL="${1:-}"

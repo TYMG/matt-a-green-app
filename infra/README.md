@@ -26,10 +26,8 @@ One-time setup (the bootstrap stack keeps its own tiny state in a local, git-ign
 bucket has `prevent_destroy`, so losing that file is harmless):
 
 ```bash
-AWS_PROFILE=mattagreen terraform -chdir=infra/bootstrap init
-AWS_PROFILE=mattagreen terraform -chdir=infra/bootstrap plan      # one bucket + settings; yes, then:
-AWS_PROFILE=mattagreen terraform -chdir=infra/bootstrap apply
-cp infra/backend.hcl.example infra/backend.hcl                    # bucket = "mattagreen-terraform-state"
+AWS_PROFILE=mattagreen bash scripts/deploy-step.sh plan-bootstrap    # one bucket + settings; changes nothing
+AWS_PROFILE=mattagreen bash scripts/deploy-step.sh apply-bootstrap   # after a yes: creates it, writes infra/backend.hcl
 ```
 
 `infra/backend.hcl` is git-ignored. It holds only the bucket name; key, region and

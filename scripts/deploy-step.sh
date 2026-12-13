@@ -5,14 +5,17 @@
 #   check              tools, AWS login, the mattagreen.com zone, Lambda concurrency. Changes nothing.
 #   fmt                terraform fmt -check (shows diffs) + validate on every stack. Changes
 #                      nothing: no files rewritten, nothing in AWS. Fix with terraform fmt -recursive.
-#   plan-<stack>       plan a stack: foundation, site or qr. Changes nothing. (qr needs build-qr first.)
+#   plan-<stack>       plan a stack: bootstrap, foundation, site or qr. Changes nothing. (qr needs build-qr first.)
 #   apply-<stack>      apply exactly the plan saved by plan-<stack>, nothing else.
+#                      (apply-bootstrap creates the state bucket and writes infra/backend.hcl)
 #   build-site         install, type-check, build and test the site.
 #   build-qr           test, then build the QR service (Lambda zips + admin app).
 #   publish-site       upload the built site to S3 and refresh CloudFront.
 #   publish-qr         upload the built admin app + its config.json and refresh CloudFront.
 #
-# State bucket: infra/backend.hcl (copy infra/backend.hcl.example). See infra/README.md.
+# Every step's full output: .deploy-logs/<step>.log (latest) + .deploy-logs/history/ (all runs).
+#
+# State bucket: mattagreen-terraform-state, via infra/backend.hcl (apply-bootstrap writes it).
 set -uo pipefail
 export AWS_PROFILE="${AWS_PROFILE:-mattagreen}"
 export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
@@ -20,10 +23,11 @@ export AWS_PAGER=""
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STEP="${1:-}"
 LOGS="$ROOT/.deploy-logs"
-STACKS="foundation site qr"
+STACKS="bootstrap foundation site qr"
 
 stack_dir() {
   case "$1" in
+    bootstrap) echo "$ROOT/infra/bootstrap" ;;
     foundation) echo "$ROOT/infra/foundation" ;;
     site) echo "$ROOT/apps/site/infra" ;;
     qr) echo "$ROOT/apps/qr/infra" ;;
@@ -32,7 +36,12 @@ stack_dir() {
 }
 
 init() {
-  [ -f "$ROOT/infra/backend.hcl" ] || { echo "infra/backend.hcl is missing. Copy infra/backend.hcl.example and set the state bucket."; return 1; }
+  # The bootstrap stack keeps its state in a local file (it creates the state bucket itself).
+  if [ "$1" = "$ROOT/infra/bootstrap" ]; then
+    terraform -chdir="$1" init -input=false -no-color > /dev/null
+    return
+  fi
+  [ -f "$ROOT/infra/backend.hcl" ] || { echo "infra/backend.hcl is missing. Run plan-bootstrap and apply-bootstrap first (it writes the file)."; return 1; }
   terraform -chdir="$1" init -input=false -no-color -backend-config="$ROOT/infra/backend.hcl" > /dev/null
 }
 
@@ -96,6 +105,10 @@ apply() {
   init "$dir" || return 1
   terraform -chdir="$dir" apply -input=false -no-color tfplan || return 1
   rm -f "$dir/tfplan"
+  if [ "$1" = bootstrap ]; then
+    printf 'bucket = "%s"\n' "$(terraform -chdir="$dir" output -raw state_bucket)" > "$ROOT/infra/backend.hcl" || return 1
+    echo "Wrote infra/backend.hcl"
+  fi
   terraform -chdir="$dir" output -no-color
 }
 
@@ -165,8 +178,8 @@ run() {
   case "$STEP" in
     check) check ;;
     fmt) fmt ;;
-    plan-foundation | plan-site | plan-qr) plan "${STEP#plan-}" ;;
-    apply-foundation | apply-site | apply-qr) apply "${STEP#apply-}" ;;
+    plan-bootstrap | plan-foundation | plan-site | plan-qr) plan "${STEP#plan-}" ;;
+    apply-bootstrap | apply-foundation | apply-site | apply-qr) apply "${STEP#apply-}" ;;
     build-site) build_site ;;
     build-qr) build_qr ;;
     publish-site) publish_site ;;
@@ -176,8 +189,8 @@ run() {
 }
 
 case "$STEP" in
-  check | fmt | plan-foundation | plan-site | plan-qr | apply-foundation | apply-site | apply-qr | build-site | build-qr | publish-site | publish-qr) ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
+  check | fmt | plan-bootstrap | apply-bootstrap | plan-foundation | plan-site | plan-qr | apply-foundation | apply-site | apply-qr | build-site | build-qr | publish-site | publish-qr) ;;
+  *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 64 ;;
 esac
 
 mkdir -p "$LOGS"
@@ -188,4 +201,7 @@ mkdir -p "$LOGS"
   if [ "$code" -eq 0 ]; then echo "STEP $STEP: OK"; else echo "STEP $STEP: FAILED (exit $code)"; fi
   exit "$code"
 } 2>&1 | tee "$LOGS/$STEP.log"
-exit "${PIPESTATUS[0]}"
+code="${PIPESTATUS[0]}"
+# Keep every run, not just the latest.
+mkdir -p "$LOGS/history" && cp "$LOGS/$STEP.log" "$LOGS/history/$(date +%Y%m%d-%H%M%S)-$STEP.log"
+exit "$code"

@@ -34,6 +34,11 @@ Planning: Notion page "QR Code Generator" (Personal Home / Pinball Projects).
    removed after cutover, with a yes.
 7. Deploys run from the terminal with the scripts in `scripts/`. No GitHub Actions for now.
 8. Small, reviewable changes; clear commit messages; no push to `master` without approval.
+9. **Everything Matt runs is logged to `.deploy-logs/`** (git-ignored) so Claude can read the result
+   from the repo folder instead of Matt pasting it. Every script in `scripts/` logs itself (latest run
+   in `.deploy-logs/<name>.log`, every run in `.deploy-logs/history/`); `scripts/lib-log.sh` does it
+   for new scripts. Any one-off command Claude gives Matt goes through
+   `./scripts/run.sh <name> <command...>`. Scripts never print secrets, since output is logged.
 
 ## Repo layout
 
@@ -45,7 +50,8 @@ apps/qr/redirect/      # public slug -> destination redirect (Lambda)
 apps/qr/api/           # admin API + QR generator (Python, segno)
 apps/qr/web/           # admin app served at qr.mattagreen.com/admin
 apps/qr/infra/         # CloudFront, Lambda, API Gateway, DynamoDB, S3, Cognito
-scripts/               # inventory.sh, release.sh, deploy-step.sh, deploy-web.sh, create-admin.sh
+scripts/               # run.sh (log any command), inventory.sh, release.sh, deploy-step.sh, deploy-web.sh,
+                       # create-admin.sh, lib-log.sh (shared logging)
 legacy/                # original Angular app (reference only)
 ```
 
