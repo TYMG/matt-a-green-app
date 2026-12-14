@@ -10,6 +10,13 @@
 #   2. serve_from_www = true: the distribution's origin moves here (in place).
 #   3. Later: the temporary bucket is released from Terraform and deleted by cleanup-legacy.sh.
 
+# Matt recreated the bucket by hand on 2026-12-13 (22:46); Terraform adopts it rather than
+# creating it. Its settings below are applied on top of whatever the console set.
+import {
+  to = aws_s3_bucket.www
+  id = var.site_bucket_name
+}
+
 resource "aws_s3_bucket" "www" {
   bucket = var.site_bucket_name
 

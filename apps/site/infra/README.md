@@ -28,14 +28,15 @@ the old certificate, CodePipeline/CodeBuild. Those go only after cutover, with a
 The site is hosted from the bucket `www.mattagreen.com`, managed by Terraform with
 `prevent_destroy` (Terraform can never delete it). The original 2018 bucket of that name was
 deleted by mistake on 2026-12-13 by an early version of `cleanup-legacy.sh` (its old Angular files
-are in `inventory/20261213-105450/live-site/`); this stack recreates it. Never delete or replace it.
+are in `inventory/20261213-105450/live-site/`); Matt recreated it the same day and this stack
+adopts it with an `import` block. Never delete or replace it.
 
 Moving in (once), so the live site never points at an empty bucket:
 
 ```bash
-# 1. serve_from_www = false (default): creates www.mattagreen.com; the site keeps serving from the
+# 1. serve_from_www = false (default): adopts www.mattagreen.com (import) and applies its settings; the site keeps serving from the
 #    temporary mattagreen-site-<account> bucket.
-AWS_PROFILE=mattagreen bash scripts/deploy-step.sh plan-site      # bucket + settings + policy, 0 destroy
+AWS_PROFILE=mattagreen bash scripts/deploy-step.sh plan-site      # 1 import, settings + policy, 0 destroy
 AWS_PROFILE=mattagreen bash scripts/deploy-step.sh apply-site
 SITE_BUCKET=www.mattagreen.com AWS_PROFILE=mattagreen bash scripts/deploy-step.sh publish-site
 # 2. set serve_from_www default = true in main.tf (committed), then:
