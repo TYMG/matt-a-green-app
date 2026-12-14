@@ -31,22 +31,9 @@ deleted by mistake on 2026-12-13 by an early version of `cleanup-legacy.sh` (its
 are in `inventory/20261213-105450/live-site/`); Matt recreated it the same day and this stack
 adopts it with an `import` block. Never delete or replace it.
 
-Moving in (once), so the live site never points at an empty bucket:
-
-```bash
-# 1. serve_from_www = false (default): adopts www.mattagreen.com (import) and applies its settings; the site keeps serving from the
-#    temporary mattagreen-site-<account> bucket.
-AWS_PROFILE=mattagreen bash scripts/deploy-step.sh plan-site      # 1 import, settings + policy, 0 destroy
-AWS_PROFILE=mattagreen bash scripts/deploy-step.sh apply-site
-SITE_BUCKET=www.mattagreen.com AWS_PROFILE=mattagreen bash scripts/deploy-step.sh publish-site
-# 2. set serve_from_www default = true in main.tf (committed), then:
-AWS_PROFILE=mattagreen bash scripts/deploy-step.sh plan-site      # distribution origin, updated in place
-AWS_PROFILE=mattagreen bash scripts/deploy-step.sh apply-site
-AWS_PROFILE=mattagreen bash scripts/deploy-step.sh publish-site
-AWS_PROFILE=mattagreen bash scripts/cutover.sh verify
-# 3. later: release the temporary bucket from Terraform (removed blocks) and delete it with
-#    scripts/cleanup-legacy.sh, which only does so once site_bucket = www.mattagreen.com.
-```
+It is the site's **main bucket**: `publish-site` uploads there and CloudFront serves from it.
+The temporary bucket used on 2026-12-13 (`mattagreen-site-<account>`) was released from Terraform
+with `removed` blocks (not destroyed) and is deleted by `scripts/cleanup-legacy.sh`.
 
 ## Side-by-side, before cutover
 

@@ -45,12 +45,6 @@ variable "site_bucket_name" {
   default     = "www.mattagreen.com"
 }
 
-variable "serve_from_www" {
-  description = "Serve the site from the www.mattagreen.com bucket (true) or the temporary bucket (false). Flip to true only after publishing into www.mattagreen.com; see site.tf."
-  type        = bool
-  default     = false
-}
-
 variable "cutover" {
   description = "true: this distribution also serves mattagreen.com and www, and their DNS points here. Follow README.md; never flip it on its own."
   type        = bool
