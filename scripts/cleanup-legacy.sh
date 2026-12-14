@@ -10,10 +10,9 @@
 #   2. CodeBuild MattAGreen-CB (+ its IAM role, log group)
 #   3. CloudFront E21HA8GFH1W3WG: disable, wait (~5-15 min), delete; then its origin access identity
 #   4. The expired 2020 certificate (after 3, since that distribution used it)
-#   5. S3 mattagreen.com (empty redirect bucket)
-#   6. S3 mattagreen-lambda (2 files from a 2019 experiment)
-#   7. S3 mattagreen-site-<account> (only after the site has moved into www.mattagreen.com)
-# KEPT: S3 www.mattagreen.com (Matt is reusing it).
+#   5. S3 mattagreen-lambda (2 files from a 2019 experiment)
+#   6. S3 mattagreen-site-<account> (only after the site has moved into www.mattagreen.com)
+# KEPT: S3 www.mattagreen.com (hosts the site) and S3 mattagreen.com (Matt keeps it).
 # Not touched: codepipeline-us-east-1-992938688978 (shared with other old pipelines), anything knckr,
 # washingtonmarklar, or other projects.
 #
@@ -31,7 +30,7 @@ PIPELINE="MattAGreen-Pipeline"
 CODEBUILD="MattAGreen-CB"
 LEGACY_DIST="E21HA8GFH1W3WG"
 OLD_CERT_ID="cec9a2af-56ea-4991-afd2-b69c42da118c"
-# www.mattagreen.com is KEPT: it hosts the site (decision 2026-12-13). Never delete it here.
+# KEPT, never deleted here (Matt, 2026-12-13): www.mattagreen.com (hosts the site) and mattagreen.com.
 # mattagreen-site-<account>: the Terraform-made bucket the site used for a few hours on 2026-12-13,
 # released from Terraform when the site moved into www.mattagreen.com. Deleted only if the site
 # stack no longer points at it (checked below).
@@ -43,7 +42,7 @@ confirm() { # confirm <what>
   [ "$a" = delete ]
 }
 ACCOUNT="$(aws sts get-caller-identity --query Account --output text)" || { echo "AWS login failed."; exit 1; }
-BUCKETS=("mattagreen.com" "mattagreen-lambda" "mattagreen-site-$ACCOUNT")
+BUCKETS=("mattagreen-lambda" "mattagreen-site-$ACCOUNT")
 echo "Account $ACCOUNT, profile $AWS_PROFILE"
 
 # Safety: make sure the live site no longer depends on any of this.

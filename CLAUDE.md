@@ -51,6 +51,7 @@ infra/foundation/      # shared: hosted zone lookup, ACM cert for mattagreen.com
 apps/site/web/         # React (Vite + TypeScript) personal site
 apps/site/infra/       # CloudFront + DNS for the site. Main bucket: www.mattagreen.com (prevent_destroy;
                        # never delete or replace it, never list it in a cleanup). See its README.
+                       # The mattagreen.com bucket is also kept: never delete it.
 apps/qr/redirect/      # public slug -> destination redirect (Lambda)
 apps/qr/api/           # admin API + QR generator (Python, segno)
 apps/qr/web/           # admin app served at qr.mattagreen.com/admin
