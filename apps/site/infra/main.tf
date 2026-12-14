@@ -40,9 +40,15 @@ variable "preview_hostname" {
 # Cutover step 2 (README.md) changes this default to true in the same change as its apply, right
 # after step 1 moves mattagreen.com to this distribution. Not before.
 variable "site_bucket_name" {
-  description = "The S3 bucket that hosts the built site. Matt's own www.mattagreen.com bucket (adopted, never deleted)."
+  description = "The S3 bucket that hosts the built site: www.mattagreen.com (prevent_destroy)."
   type        = string
   default     = "www.mattagreen.com"
+}
+
+variable "serve_from_www" {
+  description = "Serve the site from the www.mattagreen.com bucket (true) or the temporary bucket (false). Flip to true only after publishing into www.mattagreen.com; see site.tf."
+  type        = bool
+  default     = false
 }
 
 variable "cutover" {

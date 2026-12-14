@@ -49,8 +49,8 @@ Planning: Notion page "QR Code Generator" (Personal Home / Pinball Projects).
 ```
 infra/foundation/      # shared: hosted zone lookup, ACM cert for mattagreen.com + *.mattagreen.com
 apps/site/web/         # React (Vite + TypeScript) personal site
-apps/site/infra/       # CloudFront + DNS for the site; hosts it from Matt's own S3 bucket www.mattagreen.com
-                       # (adopted via import, prevent_destroy; never replace it with a new bucket)
+apps/site/infra/       # CloudFront + DNS for the site; hosts it from the S3 bucket www.mattagreen.com
+                       # (prevent_destroy; never delete or replace it). See its README.
 apps/qr/redirect/      # public slug -> destination redirect (Lambda)
 apps/qr/api/           # admin API + QR generator (Python, segno)
 apps/qr/web/           # admin app served at qr.mattagreen.com/admin

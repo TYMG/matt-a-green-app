@@ -25,26 +25,27 @@ the old certificate, CodePipeline/CodeBuild. Those go only after cutover, with a
 
 ## The site bucket: `www.mattagreen.com`
 
-The site is hosted from Matt's own bucket `www.mattagreen.com` (from 2018), adopted into Terraform
-with an `import` block and protected with `prevent_destroy`. Terraform manages its settings
-(private, Origin Access Control only, SSE-S3, versioning, 30-day old-version expiry) but can never
-delete it. Don't switch the site to a new bucket.
+The site is hosted from the bucket `www.mattagreen.com`, managed by Terraform with
+`prevent_destroy` (Terraform can never delete it). The original 2018 bucket of that name was
+deleted by mistake on 2026-12-13 by an early version of `cleanup-legacy.sh` (its old Angular files
+are in `inventory/20261213-105450/live-site/`); this stack recreates it. Never delete or replace it.
 
-Moving in (done once, 2026-12-13): publish the build into it first, then switch the stack, so the
-live site never serves anything else:
+Moving in (once), so the live site never points at an empty bucket:
 
 ```bash
-SITE_BUCKET=www.mattagreen.com AWS_PROFILE=mattagreen bash scripts/deploy-step.sh publish-site
-AWS_PROFILE=mattagreen bash scripts/deploy-step.sh plan-site    # 1 import, settings created on it,
-                                                                # distribution updated in place,
-                                                                # 7 "removed" (forgotten, NOT destroyed), 0 destroy
+# 1. serve_from_www = false (default): creates www.mattagreen.com; the site keeps serving from the
+#    temporary mattagreen-site-<account> bucket.
+AWS_PROFILE=mattagreen bash scripts/deploy-step.sh plan-site      # bucket + settings + policy, 0 destroy
 AWS_PROFILE=mattagreen bash scripts/deploy-step.sh apply-site
-AWS_PROFILE=mattagreen bash scripts/deploy-step.sh publish-site # now targets www.mattagreen.com by default
+SITE_BUCKET=www.mattagreen.com AWS_PROFILE=mattagreen bash scripts/deploy-step.sh publish-site
+# 2. set serve_from_www default = true in main.tf (committed), then:
+AWS_PROFILE=mattagreen bash scripts/deploy-step.sh plan-site      # distribution origin, updated in place
+AWS_PROFILE=mattagreen bash scripts/deploy-step.sh apply-site
+AWS_PROFILE=mattagreen bash scripts/deploy-step.sh publish-site
 AWS_PROFILE=mattagreen bash scripts/cutover.sh verify
+# 3. later: release the temporary bucket from Terraform (removed blocks) and delete it with
+#    scripts/cleanup-legacy.sh, which only does so once site_bucket = www.mattagreen.com.
 ```
-
-The Terraform-made bucket `mattagreen-site-<account>` it replaces is deleted by
-`scripts/cleanup-legacy.sh` (with a yes).
 
 ## Side-by-side, before cutover
 
